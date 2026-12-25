@@ -17,9 +17,6 @@ Licensed under the AGPL-3.0 License.
 #include "Report.h"
 #include "Text.h"
 
-#pragma comment(lib, "psapi.lib")
-#pragma comment(lib, "user32.lib")
-
 using namespace GUnlockerApi;
 
 namespace
@@ -94,7 +91,7 @@ namespace
             return false;
         }
         if (Config::Get().DebugConsole) OpenConsole();
-        return Hooks::Init() && !Report::Failed();
+        return Hooks::Init();
     }
 
     void ReloadConfig()

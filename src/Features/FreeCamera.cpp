@@ -92,7 +92,7 @@ namespace
         return g_Active.load(std::memory_order_relaxed) && !g_Locked.load(std::memory_order_relaxed);
     }
 
-    // While flying, the game receives no keys except the two that control this feature.
+    // While flying, the game receives no key presses except the two that control this feature.
     bool IsFlightKey(DWORD key)
     {
         const auto& settings = Config::Get();
@@ -129,13 +129,15 @@ namespace
         UINT size = sizeof(input);
         if (GetRawInputData(handle, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1))
             return false;
-        if (input.header.dwType == RIM_TYPEKEYBOARD) return IsFlightKey(input.data.keyboard.VKey);
+        if (input.header.dwType == RIM_TYPEKEYBOARD)
+            return !(input.data.keyboard.Flags & RI_KEY_BREAK) && IsFlightKey(input.data.keyboard.VKey);
         if (input.header.dwType != RIM_TYPEMOUSE || input.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) return false;
         g_MouseX.fetch_add(input.data.mouse.lLastX);
         g_MouseY.fetch_add(input.data.mouse.lLastY);
         return true;
     }
 
+    // Key releases always pass: a key that was held when the flight began would otherwise stay down for the game.
     LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wide, LPARAM parameter)
     {
         if (IsFlying())
@@ -143,9 +145,7 @@ namespace
             switch (message)
             {
             case WM_KEYDOWN:
-            case WM_KEYUP:
             case WM_SYSKEYDOWN:
-            case WM_SYSKEYUP:
                 if (IsFlightKey(static_cast<DWORD>(wide))) return 0;
                 break;
             case WM_INPUT:

@@ -4,7 +4,9 @@ Licensed under the AGPL-3.0 License.
 */
 #include "GUnlockerApi.h"
 #include "../Game/GameModule.h"
+#include <algorithm>
 #include <memory>
+#include <span>
 #include <string>
 
 using namespace GUnlockerApi;
@@ -22,32 +24,23 @@ namespace
         void operator()(const void* view) const { UnmapViewOfFile(view); }
     };
 
-    class GameFile
+    // The game file mapped like a loaded program, but never executable. Windows has checked its headers.
+    class GameImageView
     {
-        const uint8_t* data;
-        size_t size;
-        const IMAGE_NT_HEADERS64* nt = nullptr;
-        const IMAGE_SECTION_HEADER* sections = nullptr;
+        const uint8_t* base;
+        const IMAGE_NT_HEADERS64* nt;
 
     public:
-        GameFile(const uint8_t* data, size_t size) : data(data), size(size)
-        {
-            if (size < sizeof(IMAGE_DOS_HEADER)) return;
-            const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(data);
-            if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 ||
-                static_cast<size_t>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS64) > size) return;
-            const auto headers = reinterpret_cast<const IMAGE_NT_HEADERS64*>(data + dos->e_lfanew);
-            if (headers->Signature != IMAGE_NT_SIGNATURE ||
-                headers->FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
-                headers->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return;
-            const auto first = IMAGE_FIRST_SECTION(headers);
-            const auto end = reinterpret_cast<const uint8_t*>(first + headers->FileHeader.NumberOfSections);
-            if (static_cast<size_t>(end - data) > size) return;
-            nt = headers;
-            sections = first;
-        }
+        explicit GameImageView(const uint8_t* base) :
+            base(base),
+            nt(reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+                base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew)) {}
 
-        bool IsValid() const { return nt != nullptr; }
+        bool IsX64() const
+        {
+            return nt->FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 &&
+                nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+        }
 
         const Game::Module* FindModule() const
         {
@@ -56,16 +49,8 @@ namespace
 
         const uint8_t* At(uint32_t rva, size_t length) const
         {
-            for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i)
-            {
-                const auto& section = sections[i];
-                if (rva < section.VirtualAddress) continue;
-                const size_t offset = rva - section.VirtualAddress;
-                if (offset + length > section.SizeOfRawData) continue;
-                const size_t position = section.PointerToRawData + offset;
-                return position + length <= size ? data + position : nullptr;
-            }
-            return nullptr;
+            const size_t size = nt->OptionalHeader.SizeOfImage;
+            return rva <= size && length <= size - rva ? base + rva : nullptr;
         }
 
         bool IsFunctionStart(uint32_t rva) const
@@ -73,33 +58,28 @@ namespace
             const auto& directory = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
             const auto table = reinterpret_cast<const RUNTIME_FUNCTION*>(At(directory.VirtualAddress, directory.Size));
             if (!table) return false;
-            size_t low = 0, high = directory.Size / sizeof(RUNTIME_FUNCTION);
-            while (low < high)
-            {
-                const auto middle = low + (high - low) / 2;
-                if (table[middle].BeginAddress == rva) return true;
-                if (table[middle].BeginAddress < rva) low = middle + 1;
-                else high = middle;
-            }
-            return false;
+            const std::span functions(table, directory.Size / sizeof(RUNTIME_FUNCTION));
+            return std::ranges::binary_search(functions, rva, {}, &RUNTIME_FUNCTION::BeginAddress);
         }
     };
 
-    bool SiteMatches(const GameFile& file, const Game::Site& site)
+    bool SiteMatches(const GameImageView& image, const Game::Site& site)
     {
-        const auto bytes = file.At(site.rva, site.Length());
-        return bytes && site.Matches(bytes) && (site.kind != Game::Kind::Function || file.IsFunctionStart(site.rva));
+        const auto bytes = image.At(site.rva, site.Length());
+        return bytes && site.Matches(bytes) && (site.kind != Game::Kind::Function || image.IsFunctionStart(site.rva));
     }
 
-    CheckResult Inspect(const uint8_t* data, size_t size, std::wstring& message)
+    CheckResult NotGame(std::wstring& message)
     {
-        const GameFile file(data, size);
-        if (!file.IsValid())
-        {
-            message = L"文件不是 64 位 Windows 程序。";
-            return CheckResult::NotGame;
-        }
-        const auto* module = file.FindModule();
+        message = L"文件不是 64 位 Windows 程序。";
+        return CheckResult::NotGame;
+    }
+
+    CheckResult Inspect(const uint8_t* base, std::wstring& message)
+    {
+        const GameImageView image(base);
+        if (!image.IsX64()) return NotGame(message);
+        const auto* module = image.FindModule();
         if (!module)
         {
             const auto supported = Game::SupportedModules();
@@ -110,7 +90,7 @@ namespace
         std::wstring names;
         for (const auto& site : module->sites)
         {
-            if (SiteMatches(file, site)) continue;
+            if (SiteMatches(image, site)) continue;
             if (!names.empty()) names += L", ";
             const std::string name = Game::Name(site.target);
             names.append(name.begin(), name.end());
@@ -121,13 +101,19 @@ namespace
     }
 
     // A damaged or removed file can raise an in-page error while it is mapped.
-    CheckResult InspectGuarded(const uint8_t* data, size_t size, std::wstring& message)
+    CheckResult InspectGuarded(const uint8_t* base, std::wstring& message)
     {
-        __try { return Inspect(data, size, message); }
+        __try { return Inspect(base, message); }
         __except (GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
         {
             return CheckResult::FileError;
         }
+    }
+
+    // Errors of mapping a file that is empty, no program, or a program for another processor.
+    bool IsNoProgram(DWORD error)
+    {
+        return error == ERROR_FILE_INVALID || error == ERROR_BAD_EXE_FORMAT || error == ERROR_EXE_MACHINE_TYPE_MISMATCH;
     }
 
     CheckResult Check(const wchar_t* path, std::wstring& message)
@@ -140,21 +126,14 @@ namespace
         const std::unique_ptr<HANDLE, HandleCloser> file(CreateFileW(
             path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
         if (file.get() == INVALID_HANDLE_VALUE) return failed();
-        LARGE_INTEGER size;
-        if (!GetFileSizeEx(file.get(), &size)) return failed();
-        if (size.QuadPart == 0)
-        {
-            message = L"游戏文件是空文件。";
-            return CheckResult::NotGame;
-        }
         const std::unique_ptr<HANDLE, HandleCloser> mapping(
-            CreateFileMappingW(file.get(), nullptr, PAGE_READONLY, 0, 0, nullptr));
-        if (!mapping) return failed();
+            CreateFileMappingW(file.get(), nullptr, PAGE_READONLY | SEC_IMAGE_NO_EXECUTE, 0, 0, nullptr));
+        if (!mapping) return IsNoProgram(GetLastError()) ? NotGame(message) : failed();
         const std::unique_ptr<const uint8_t, ViewCloser> view(
             static_cast<const uint8_t*>(MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, 0)));
         if (!view) return failed();
 
-        const auto result = InspectGuarded(view.get(), static_cast<size_t>(size.QuadPart), message);
+        const auto result = InspectGuarded(view.get(), message);
         if (result == CheckResult::FileError) message = L"读取游戏文件时发生磁盘错误。";
         return result;
     }

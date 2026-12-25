@@ -49,7 +49,6 @@ Licensed under the AGPL-3.0 License.
     X(int, RainbowFixedColorIdx) \
     X(bool, HideUID) \
     X(bool, HideProfileUID) \
-    X(bool, HideProfileBirthday) \
     X(bool, HideQuestBanner) \
     X(bool, RemoveTeamAnim) \
     X(bool, TouchScreen) \

@@ -68,7 +68,7 @@ void CameraOffset::UpdateEnabled()
     static Keyboard::Hotkey hotkey;
     const auto& settings = Config::Get();
     if (option != settings.EnableCameraOffset) g_Enabled = option = settings.EnableCameraOffset;
-    if (hotkey.Pressed(settings.CameraOffsetKey, GameWindow::IsForeground()))
+    if (hotkey.Pressed(settings.CameraOffsetKey, option && GameWindow::IsForeground()))
     {
         g_Enabled = !g_Enabled;
         if (!g_Enabled) Suspend();

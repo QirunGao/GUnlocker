@@ -3,7 +3,6 @@ Copyright (c) FufuLauncher Dev Team. All rights reserved.
 Licensed under the AGPL-3.0 License.
 */
 #pragma once
-#include <cstddef>
 #include <cstdint>
 
 // Memory layout of managed objects.

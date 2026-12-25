@@ -18,7 +18,7 @@ namespace Game
         constexpr operator uint32_t() const { return value; }
     };
 
-    // Object fields, table slots and positions inside verified code. "Operand" and "Call"
+    // Object fields, table slots, structure sizes and positions inside verified code. "Operand" and "Call"
     // are relative to the named target; the other values are relative to an object.
     struct Layout
     {
@@ -50,6 +50,11 @@ namespace Game
             Offset radiansLoad, timeBiasLoad;
             Offset hotfixCheck;
         } viewDispatch;
+
+        struct Fog
+        {
+            Offset settingsSize; // of the structure that DisplayFog copies
+        } fog;
 
         struct Blender
         {

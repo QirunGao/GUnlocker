@@ -8,31 +8,12 @@ Licensed under the AGPL-3.0 License.
 #include "../Core/Input.h"
 #include "../Core/Text.h"
 #include "../Game/Unity.h"
-#include <span>
 
 namespace
 {
     constexpr const char* kUidWatermark = "/BetaWatermarkCanvas(Clone)/Panel/TxtUID";
     constexpr const char* kQuestBanner = "Canvas/Pages/InLevelMapPage/GrpMap/GrpPointTips/Layout/QuestBanner";
-    constexpr const char* kProfileUid[] = {
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/UID",
-    };
-    constexpr const char* kProfileBirthday[] = {
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/Birthday",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/BirthDay",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/BirthdaySlot",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/GrpBirthday",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Left/GrpPlayerInfo/Birthday",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Left/GrpPlayerInfo/BirthdaySlot",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Left/GrpBaseInfo/Birthday",
-        "/Canvas/Pages/PlayerProfilePage/GrpProfile/Left/GrpBaseInfo/BirthdaySlot",
-        "Birthday",
-        "BirthDay",
-        "BirthdaySlot",
-        "Birthdate",
-        "BirthDate",
-        "GrpBirthday",
-    };
+    constexpr const char* kProfileUid = "/Canvas/Pages/PlayerProfilePage/GrpProfile/Right/GrpPlayerCard/UID";
 
     void (*g_SetupQuestBanner)(void*) = nullptr;
     void (*g_SetupProfile)(void*) = nullptr;
@@ -60,33 +41,30 @@ namespace
         return object && Unity::SetActive(object, false);
     }
 
-    // An element of the profile page that this feature hides and shows again.
-    class ProfileElement
+    // An element that a feature hides and shows again.
+    class HideableElement
     {
-        std::span<const char* const> paths; // reduced to the one that exists once it is known
+        const char* path;
         void* object = nullptr; // kept because hidden objects cannot be found by path
         bool hidden = false;
 
-        void Find()
-        {
-            for (size_t i = 0; i < paths.size(); ++i)
-            {
-                const auto found = Unity::FindObject(paths[i]);
-                if (!found) continue;
-                object = found;
-                paths = paths.subspan(i, 1);
-                return;
-            }
-        }
-
     public:
-        explicit ProfileElement(std::span<const char* const> paths) : paths(paths) {}
+        explicit HideableElement(const char* path) : path(path) {}
 
         void Apply(bool hide)
         {
             if (!hide && !hidden) return;
-            Find();
-            if (object && Unity::SetActive(object, !hide)) hidden = hide;
+            const auto visible = Unity::FindObject(path); // nullptr while it is hidden or does not exist
+            if (hide)
+            {
+                if (!visible) return;
+                object = visible;
+                hidden = Unity::SetActive(object, false);
+                return;
+            }
+            // The game may have replaced the hidden object by a visible one.
+            if (!visible) Unity::SetActive(object, true);
+            hidden = false;
         }
     };
 
@@ -114,18 +92,17 @@ void Interface::UpdateTitle()
     if (const HWND window = GameWindow::Find()) SetWindowTextW(window, ToWide(settings.CustomTitleText).c_str());
 }
 
-void Interface::HideUid()
+void Interface::UpdateUid()
 {
     static Interval interval(2000);
-    if (Config::Get().HideUID && interval.Elapsed()) Hide(kUidWatermark);
+    static HideableElement watermark(kUidWatermark);
+    if (interval.Elapsed()) watermark.Apply(Config::Get().HideUID);
 }
 
 void Interface::ApplyProfile()
 {
-    static ProfileElement uid(kProfileUid), birthday(kProfileBirthday);
-    const auto& settings = Config::Get();
-    uid.Apply(settings.HideProfileUID);
-    birthday.Apply(settings.HideProfileBirthday);
+    static HideableElement uid(kProfileUid);
+    uid.Apply(Config::Get().HideProfileUID);
 }
 
 void Interface::Install()

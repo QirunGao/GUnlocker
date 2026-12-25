@@ -38,7 +38,7 @@ namespace Interface
 {
     void Install();
     void UpdateTitle(); // also called outside the camera update, limits its own rate
-    void HideUid();
+    void UpdateUid();
     void ApplyProfile();
 }
 

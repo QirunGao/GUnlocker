@@ -10,7 +10,7 @@ GLauncher 使用的原神插件，不访问网络，只支持 x64。目前只支
 & "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" GUnlocker.sln /p:Configuration=Release /p:Platform=x64
 ```
 
-输出在 `bin\x64\Release`。GLauncher 编译时从这里复制 `GUnlocker.dll` 和 `config.ini`。
+输出在 `bin\x64\Release`。使用时需要 `GUnlocker.dll` 和 `config.ini`，放在同一文件夹中，在 GLauncher 的插件页导入。
 
 ## 代码结构
 

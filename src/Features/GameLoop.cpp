@@ -70,7 +70,7 @@ namespace
         if (++ticks >= kSlowTickInterval)
         {
             ticks = 0;
-            Interface::HideUid();
+            Interface::UpdateUid();
             Shortcuts::UpdateCraftRedirect();
             PaimonFollow::Tick();
         }

@@ -267,6 +267,7 @@ namespace Game
                 .verticalCall = 0x5E, .verticalDeltaCall = 0x66, .sendCall = 0xC3,
                 .radiansLoad = 0x2A, .timeBiasLoad = 0x38,
                 .hotfixCheck = 0x2C},
+            .fog = {.settingsSize = 404},
             .blender = {.duration = 0x74, .elapsed = 0x7C},
             .cameraDistance = {
                 .maximumFields = {0x60, 0x64, 0x68, 0x6C, 0xA4, 0xA8, 0xAC},

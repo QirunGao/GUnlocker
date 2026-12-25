@@ -17,7 +17,7 @@ namespace CameraOffset
         double x, y, z, w;
     };
 
-    // Follows the option and the hotkey. The hotkey does not change the option.
+    // Follows the option. While it is on, the hotkey turns the offset off and on without changing the option.
     void UpdateEnabled();
     bool IsEnabled();
 

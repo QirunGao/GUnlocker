@@ -34,7 +34,7 @@ int wmain(int argc, wchar_t** argv)
         printf("Config: %s\n", error.c_str());
         return 2;
     }
-    const bool ready = Hooks::Init() && !Report::Failed();
+    const bool ready = Hooks::Init();
     printf("Hooks::Init: %s\n", ready ? "OK" : Report::Failures().c_str());
     fflush(stdout);
     // Skip destructors: feature threads are still running.

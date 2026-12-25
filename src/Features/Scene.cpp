@@ -6,6 +6,7 @@ Licensed under the AGPL-3.0 License.
 #include "../Config/Config.h"
 #include "../Core/Guard.h"
 #include "../Core/Hook.h"
+#include "../Core/Report.h"
 #include "../Game/GameModule.h"
 #include <algorithm>
 #include <cstring>
@@ -13,7 +14,7 @@ Licensed under the AGPL-3.0 License.
 
 namespace
 {
-    constexpr size_t kFogSettingsSize = 404;
+    constexpr size_t kMaximumFogSettings = 1024;
     constexpr std::wstring_view kGrassAreas[] = {
         L"Area_Ndkl_", L"Area_Nt_", L"Area_Fd_", L"Area_Xm_", L"Area_Ly_", L"Stages_M", L"BigWorld_",
     };
@@ -74,8 +75,8 @@ namespace
     int64_t HookDisplayFog(void* target, const void* settings)
     {
         if (!Config::Get().DisableFog || !settings) return g_DisplayFog(target, settings);
-        alignas(16) uint8_t copy[kFogSettingsSize];
-        std::memcpy(copy, settings, sizeof(copy));
+        alignas(16) uint8_t copy[kMaximumFogSettings];
+        std::memcpy(copy, settings, Game::Fields().fog.settingsSize);
         copy[0] = 0; // enabled
         return g_DisplayFog(target, copy);
     }
@@ -98,6 +99,11 @@ bool Scene::IsCameraPageOpen()
 
 void Scene::Install()
 {
+    if (Game::Fields().fog.settingsSize > kMaximumFogSettings)
+    {
+        Report::Fail("Scene: the fog settings are too large");
+        return;
+    }
     Hook::Install(Game::Target::SetActive, HookSetActive, g_SetActive);
     Hook::Install(Game::Target::DisplayFog, HookDisplayFog, g_DisplayFog);
     Hook::Install(Game::Target::PlayerPerspective, HookSetCharacterOpacity, g_SetCharacterOpacity);

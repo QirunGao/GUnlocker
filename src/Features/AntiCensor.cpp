@@ -24,7 +24,7 @@ namespace
     };
 
     // GameObject path hashes of the CostumeWic NPC prefabs and their original counterparts.
-    constexpr StoryCostume storyCostumes[] = {
+    constexpr StoryCostume kStoryCostumes[] = {
         {0x1E91FA4EA48DB9D3ULL, 0xAD3D81DEF51B4749ULL}, // Qin
         {0xC7FBE4A6386B2C69ULL, 0x2BB46CB9359AB870ULL}, // Qin_Edit
         {0x28B9BDBA44299875ULL, 0x7E999FDC86B491EEULL}, // Ambor
@@ -37,23 +37,23 @@ namespace
     };
 
     using ResourceIdentifierLookup = uint64_t (*)(void*, uint64_t, const void*);
-    ResourceIdentifierLookup originalResourceIdentifier = nullptr;
+    ResourceIdentifierLookup g_ResourceIdentifier = nullptr;
 
     uint64_t ResolveStoryCostume(void* index, uint64_t assetPath, const void* method)
     {
-        for (const auto& costume : storyCostumes)
+        for (const auto& costume : kStoryCostumes)
         {
             if (assetPath != costume.alternatePath)
                 continue;
 
             // The lower 32 bits are the bundle ID. Keep the asset name and
             // bundle ID from the same native lookup.
-            const auto original = originalResourceIdentifier(index, costume.originalPath, method);
+            const auto original = g_ResourceIdentifier(index, costume.originalPath, method);
             if (static_cast<uint32_t>(original) != 0)
                 return original;
             break;
         }
-        return originalResourceIdentifier(index, assetPath, method);
+        return g_ResourceIdentifier(index, assetPath, method);
     }
 }
 
@@ -65,5 +65,5 @@ void AntiCensor::Install()
         Game::Fields().antiCensor.selectBundleJump;
     Hook::Create(Game::Target::AssetRegionCompare, reinterpret_cast<void*>(&AntiCensorCompareRegion),
                  &AntiCensorOriginalComparison);
-    Hook::Install(Game::Target::ResourceIdentifier, ResolveStoryCostume, originalResourceIdentifier);
+    Hook::Install(Game::Target::ResourceIdentifier, ResolveStoryCostume, g_ResourceIdentifier);
 }
