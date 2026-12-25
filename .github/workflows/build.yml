@@ -1,0 +1,61 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022 # Visual Studio 2022
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check version
+        if: github.ref_type == 'tag'
+        run: |
+          $version = '${{ github.ref_name }}'.Substring(1)
+          if ((Get-Content config.ini) -cnotcontains "Version = $version") { throw "config.ini does not have version $version" }
+          if (-not (Select-String -Path src\Resource.rc -SimpleMatch "`"ProductVersion`", `"$version`"" -Quiet)) { throw "Resource.rc does not have version $version" }
+
+      - uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - run: msbuild GUnlocker.sln -p:Configuration=Release -p:Platform=x64 -v:m -nologo
+
+      - name: Pack
+        run: |
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item bin\x64\Release\GUnlocker.dll, bin\x64\Release\config.ini, LICENSE package
+          # The license of MinHook is the comment at the top of its header.
+          (Get-Content src\MinHook\MinHook.h -Raw) -replace '(?s)\*/.*', '*/' | Set-Content package\LICENSE-MinHook.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GUnlocker
+          path: package
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: GUnlocker
+          path: package
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd package && zip -r "../GUnlocker-$TAG.zip" .)
+          gh release create "$TAG" "GUnlocker-$TAG.zip" --repo "$GITHUB_REPOSITORY" --title "GUnlocker $TAG" --generate-notes --verify-tag

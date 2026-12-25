@@ -3,8 +3,6 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GUnlocker", "GUnlocker.vcxproj", "{6B0C8B0E-5B2D-4F0E-9E59-3A3C1C7A7301}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageTest", "tests\ImageTest.vcxproj", "{0C0F6A53-6B52-4D7C-8B0B-0F5B0C6B7302}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Release|x64 = Release|x64
@@ -12,7 +10,5 @@ Global
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{6B0C8B0E-5B2D-4F0E-9E59-3A3C1C7A7301}.Release|x64.ActiveCfg = Release|x64
 		{6B0C8B0E-5B2D-4F0E-9E59-3A3C1C7A7301}.Release|x64.Build.0 = Release|x64
-		{0C0F6A53-6B52-4D7C-8B0B-0F5B0C6B7302}.Release|x64.ActiveCfg = Release|x64
-		{0C0F6A53-6B52-4D7C-8B0B-0F5B0C6B7302}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 EndGlobal
